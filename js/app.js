@@ -1356,13 +1356,33 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     scaffolding?.stopAll();
   });
 
+  // フルスクリーン。iPhoneのSafariはページのフルスクリーンに対応していないので、
+  // 代わりに「ホーム画面に追加」で開く方法を案内する（ホーム画面から開くと、ブラウザーのバーが消えて画面いっぱいになる）
+  const fullscreenHint = document.getElementById('fullscreen-hint');
+  function showFullscreenHint(message) {
+    if (!fullscreenHint) return;
+    fullscreenHint.textContent = message;
+    fullscreenHint.hidden = false;
+  }
   document.getElementById('fullscreen-button').addEventListener('click', async () => {
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    const currentElement = document.fullscreenElement || document.webkitFullscreenElement;
+    const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    if (isStandalone) {
+      showFullscreenHint('ホーム画面から開いているので、すでに画面いっぱいで表示しています。');
+      return;
+    }
+    if (!request) {
+      showFullscreenHint('iPhoneのSafariではフルスクリーンを使えません。下の共有ボタン（□に↑）→「ホーム画面に追加」で追加し、ホーム画面のアイコンから開くと、画面いっぱいで遊べます。');
+      return;
+    }
     try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-      else await document.exitFullscreen();
+      if (!currentElement) await request.call(root);
+      else await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     } catch (error) {
       console.warn('Fullscreen is unavailable:', error);
-      statusElement.textContent = 'このブラウザーではフルスクリーンを利用できません。';
+      showFullscreenHint('このブラウザーではフルスクリーンを利用できません。');
     }
   });
 

@@ -4,8 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#111318">
+  <!-- iPhoneで「ホーム画面に追加」して開いた時に、Safariのバーを出さずに画面いっぱいで表示する -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Game Player">
   <title>Scratch Game Player</title>
   <link rel="stylesheet" href="css/style.css">
+  <!-- iPhone・iPad（iOS）の時だけ <html> に is-ios を付ける（縦画面のレイアウトを変えるため。css/style.css の「iPhone（iOS）の縦画面」） -->
+  <script>
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      document.documentElement.classList.add('is-ios');
+    }
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@turbowarp/packager@3.14.0/dist/scaffolding/scaffolding-min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- プレイヤー本体の処理（キー割り当て・警告・QRコードなど） -->
@@ -106,6 +117,8 @@
 
     <div class="settings-section">
       <button id="fullscreen-button" class="wide-button" type="button">⛶ フルスクリーン</button>
+      <!-- フルスクリーンを使えない時（iPhoneのSafariなど）の案内 -->
+      <p id="fullscreen-hint" class="setting-hint" role="status" hidden></p>
     </div>
 
     <!-- 共有：読み込み中のScratch作品を、このプレイヤーで開くQRコード・リンクを作成する -->
