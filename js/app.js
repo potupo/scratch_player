@@ -1422,10 +1422,33 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     const letterbox = Math.max(52, safeTop + 48);
     const needed = (width - 2 * sideMargin) * aspect + 2 * letterbox;
     root.classList.toggle('is-ios-tall', height > width && height >= needed);
+    lastLayoutDebug = { width, height, innerHeight: window.innerHeight, clientHeight: root.clientHeight, safeTop, letterbox, needed: Math.round(needed) };
+  }
+  // アドレスに ?debug=1 を付けた時だけ、画面の左下にレイアウトの判定に使った数値を表示する（実機の確認用）
+  let lastLayoutDebug = null;
+  const layoutDebugElement = new URLSearchParams(window.location.search).get('debug') === '1'
+    ? Object.assign(document.createElement('pre'), { style: 'position:fixed;left:4px;bottom:4px;z-index:99;margin:0;padding:4px 6px;background:#000c;color:#7f7;font:10px/1.35 monospace;pointer-events:none;white-space:pre;' })
+    : null;
+  if (layoutDebugElement) document.body.appendChild(layoutDebugElement);
+  function showLayoutDebug() {
+    if (!layoutDebugElement) return;
+    const root = document.documentElement;
+    const rect = playerLayoutElement?.getBoundingClientRect();
+    const info = {
+      ios: root.classList.contains('is-ios'),
+      tall: root.classList.contains('is-ios-tall'),
+      ...(lastLayoutDebug || {}),
+      shellTop: rect ? Math.round(rect.top) : null,
+      shellBottom: rect ? Math.round(rect.bottom) : null,
+      css: document.querySelector('link[rel="stylesheet"][href*="style.css"]')?.getAttribute('href'),
+      js: document.querySelector('script[src*="app.js"]')?.getAttribute('src')
+    };
+    layoutDebugElement.textContent = Object.entries(info).map(([key, value]) => `${key}: ${value}`).join('\n');
   }
   function updatePortraitLayout() {
     updateIosTallLayout();
     updateShellEdgeVariables();
+    showLayoutDebug();
   }
   window.addEventListener('resize', updatePortraitLayout);
   window.addEventListener('orientationchange', updatePortraitLayout);

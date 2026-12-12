@@ -10,7 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Game Player">
   <title>Scratch Game Player</title>
-  <link rel="stylesheet" href="css/style.css">
+  <!-- ?v= の後ろは版番号。css/style.css や js/app.js を変えたら、ここと下の js/app.js の番号を新しくする
+       （番号が変わると、スマホのブラウザーに残っている古いファイルを使わず、必ず新しいファイルを読み込む） -->
+  <link rel="stylesheet" href="css/style.css?v=20261212-1">
   <!-- iPhone・iPad（iOS）の時だけ <html> に is-ios を付ける（縦画面のレイアウトを変えるため。css/style.css の「iPhone（iOS）の縦画面」） -->
   <script>
     if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
@@ -20,7 +22,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@turbowarp/packager@3.14.0/dist/scaffolding/scaffolding-min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- プレイヤー本体の処理（キー割り当て・警告・QRコードなど） -->
-  <script src="js/app.js" defer></script>
+  <script src="js/app.js?v=20261212-1" defer></script>
 </head>
 <body data-wallpaper="classic">
   <div class="top-buttons" aria-label="プレイヤーメニュー">
