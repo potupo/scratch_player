@@ -1392,6 +1392,22 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
   });
   window.addEventListener('pagehide', releaseAllKeys);
 
+  // iPhoneの縦画面では、操作方法・設定ボタンを本体の右上の角に置く。
+  // 本体の位置は画面の大きさやSafariのバーで変わるので、そのたびに本体の上の端・右の端を測って
+  // CSSの --ios-shell-top / --ios-shell-right に入れる（css/style.css の「iPhone（iOS）の縦画面」）
+  const playerLayoutElement = document.querySelector('.player-layout');
+  function updateShellEdgeVariables() {
+    if (!playerLayoutElement) return;
+    const rect = playerLayoutElement.getBoundingClientRect();
+    document.body.style.setProperty('--ios-shell-top', `${rect.top}px`);
+    document.body.style.setProperty('--ios-shell-right', `${document.documentElement.clientWidth - rect.right}px`);
+  }
+  window.addEventListener('resize', updateShellEdgeVariables);
+  window.addEventListener('orientationchange', updateShellEdgeVariables);
+  window.visualViewport?.addEventListener('resize', updateShellEdgeVariables);
+  if (window.ResizeObserver && playerLayoutElement) new ResizeObserver(updateShellEdgeVariables).observe(playerLayoutElement);
+  updateShellEdgeVariables();
+
   restoreWallpaper();
   renderKeyMapControls();
   // 開発者モードは普段は隠す。表示するのは次の時だけ：

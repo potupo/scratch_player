@@ -1134,11 +1134,13 @@ body[data-wallpaper="teal"] .player-layout {
        中身（画面・ボタン）の位置や広さは変わらない */
     /* さらに、上の黒帯を --letterbox-top-keep-portrait の割合まで細くし、その分だけ本体を上へ伸ばす。
        --band-top-portrait：もとの上の黒帯の高さ / --shell-extend-top-portrait：上へ伸ばす量 */
-    --band-top-portrait: max(var(--letterbox-min), calc((100dvh - min(100vw, 560px) * var(--portrait-max-aspect)) / 2));
+    /* --portrait-shell-ref-width：本体の高さの上限を決める時の本体の横幅（iPhoneでは本体を細くしているので、その幅にする） */
+    --portrait-shell-ref-width: min(100vw, 560px);
+    --band-top-portrait: max(var(--letterbox-min), calc((100dvh - var(--portrait-shell-ref-width) * var(--portrait-max-aspect)) / 2));
     /* ただし上の黒帯は、設定ボタンが収まる高さ（--letterbox-top-keep-min-portrait）より細くしない */
     --letterbox-top-keep-min-portrait: calc(env(safe-area-inset-top) + var(--menu-toggle-size-portrait) + 2 * var(--menu-toggle-gap-portrait));
     --shell-extend-top-portrait: max(0px, min(calc(var(--band-top-portrait) * (1 - var(--letterbox-top-keep-portrait))), calc(var(--band-top-portrait) - var(--letterbox-top-keep-min-portrait))));
-    height: calc(min(calc(100% + var(--shell-bottom-curve-portrait)), calc(min(100vw, 560px) * var(--portrait-max-aspect) + var(--shell-bottom-curve-portrait))) + var(--shell-extend-top-portrait));
+    height: calc(min(calc(100% + var(--shell-bottom-curve-portrait)), calc(var(--portrait-shell-ref-width) * var(--portrait-max-aspect) + var(--shell-bottom-curve-portrait))) + var(--shell-extend-top-portrait));
     /* 伸ばした分は上下の余白をマイナスにして打ち消す（上下中央の位置は伸ばす前と同じ。
        上の端は上の黒帯へ、下の弧は下の黒帯へはみ出す） */
     margin: calc(-1 * var(--shell-extend-top-portrait)) auto calc(-1 * var(--shell-bottom-curve-portrait));
@@ -1263,6 +1265,8 @@ body[data-wallpaper="teal"] .player-layout {
     --ios-letterbox-min: 6px;
     /* 本体の左右の外側のすき間（大きいほど本体が細くなる） */
     --ios-shell-side-margin: 24px;
+    /* 本体の右上のボタンのまわりのすき間（本体の上・右の端、ゲーム画面の黒枠との間） */
+    --ios-menu-gap: 9px;
     --letterbox-min: max(var(--ios-letterbox-min), env(safe-area-inset-top));
     /* 下は、本体の下の弧（--shell-bottom-curve-portrait）が画面の外にはみ出さない分も空ける */
     padding-bottom: calc(max(var(--ios-letterbox-min), env(safe-area-inset-bottom)) + var(--shell-bottom-curve-portrait));
@@ -1272,23 +1276,59 @@ body[data-wallpaper="teal"] .player-layout {
     --letterbox-top-keep-min-portrait: env(safe-area-inset-top);
     /* 本体の横幅を少し細くする（左右に --ios-shell-side-margin ずつすき間） */
     width: calc(100% - 2 * var(--ios-shell-side-margin));
+    /* 本体の高さの上限（横幅 × --portrait-max-aspect）も、細くした本体の幅で計算する */
+    --portrait-shell-ref-width: calc(100vw - 2 * var(--ios-shell-side-margin));
     /* 余った高さの分け方（上から：画面の上 / 画面 / 画面とボタンの間 / ボタン / START・STOP / 一番下）。
        ふつうの縦画面（0.5 : 1 : 1）より「画面とボタンの間」を広く、「画面の上」を狭くして、
        十字キー・ABXYを下げ、START/STOPを上げる */
-    /* （ボタンを少し上げるため、画面とボタンの間 1.5 → 0.6、一番下 1.2 → 1.6） */
-    grid-template-rows: minmax(0, 0.3fr) auto minmax(0, 0.6fr) auto auto minmax(0, 1.6fr);
+    /* （ボタンを少し上げるため、画面とボタンの間 1.5 → 0.6、一番下 1.2 → 1.6）
+       （画面の上は、右上のボタンと黒枠の間を一定にするため 0。縦に長い時は下の別の指定で 0.3 に戻す） */
+    grid-template-rows: 0px auto minmax(0, 0.6fr) auto auto minmax(0, 1.6fr);
   }
   /* START/STOPとボタンの間（大きいほどSTART/STOPが下がる）。
      START/STOPは左右の真ん中にあり、横にあるBボタンとは重ならないので、Bのはみ出し分は空けない */
   .is-ios .system-buttons {
     padding-top: 0px;
   }
-  /* ボタンは本体の右上の角に重ねる。位置は --ios-menu-top / --ios-menu-right で調整 */
+  /* ボタンは本体の右上の角に置き、「本体の上の端〜ボタン」「本体の右の端〜ボタン」「ボタン〜ゲーム画面の黒枠」を
+     同じすき間（--ios-menu-gap）にする。
+     本体の上の端・右の端の位置（--ios-shell-top / --ios-shell-right）は js/app.js が画面の大きさが変わるたびに測って入れる */
   .is-ios .top-buttons {
-    --ios-menu-top: 8px;
-    --ios-menu-right: 10px;
-    top: calc(max(var(--ios-letterbox-min, 6px), env(safe-area-inset-top)) + var(--ios-menu-top));
-    right: calc(env(safe-area-inset-right) + var(--ios-shell-side-margin) + var(--ios-menu-right));
+    top: calc(var(--ios-shell-top, 0px) + var(--ios-menu-gap));
+    right: calc(var(--ios-shell-right, 0px) + var(--ios-menu-gap));
+  }
+  /* 黒枠をボタンの下まで下げる：本体の上の余白 ＝ すき間 ＋ ボタン ＋ すき間 − （本体の縁 1px ＋ 画面の上の余白 8px）。
+     画面の上の余り（1段目）は 0 にして、黒枠の位置がずれないようにする */
+  .is-ios .player-layout {
+    padding-top: calc(2 * var(--ios-menu-gap) + var(--menu-toggle-size-portrait) - 9px);
+  }
+}
+
+/* iPhoneで縦に長い時（Safariのタブが「コンパクト」の時など、縦が横の2倍以上）は、
+   高さに余裕があるので、ふつうの縦画面と同じく上にボタン用の黒帯を作り、ボタンはその中に置く。
+   縦横の比率のしきい値は (max-aspect-ratio: 1/2) の 1/2 で調整 */
+@media (orientation: portrait) and (max-width: 599px) and (max-aspect-ratio: 1/2) {
+  /* 本体の縦の長さの上限（横幅 × この値）。ふつうは :root の --portrait-max-aspect（1.7）。
+     縦に長いiPhoneでは本体が間延びするので、短くする */
+  html.is-ios {
+    --portrait-max-aspect: 1.5;
+  }
+  .is-ios body {
+    /* 上下の黒帯：時計などの表示の下に、ボタンが入る高さを足す（ふつうの縦画面と同じ） */
+    --letterbox-min: max(52px, calc(env(safe-area-inset-top) + 48px));
+    padding-bottom: var(--letterbox-min);
+  }
+  .is-ios .player-layout {
+    /* ボタンは黒帯の中なので、本体の上の余白と画面の上の余りは元に戻す */
+    padding-top: 18px;
+    grid-template-rows: minmax(0, 0.3fr) auto minmax(0, 0.6fr) auto auto minmax(0, 1.6fr);
+    /* 上の黒帯は、ボタンが収まる高さより細くしない（ふつうの縦画面と同じ） */
+    --letterbox-top-keep-min-portrait: calc(env(safe-area-inset-top) + var(--menu-toggle-size-portrait) + 2 * var(--menu-toggle-gap-portrait));
+  }
+  /* ボタンは上の黒帯の中。右端は本体の右端にそろえる */
+  .is-ios .top-buttons {
+    top: calc(env(safe-area-inset-top) + var(--menu-toggle-gap-portrait));
+    right: calc(env(safe-area-inset-right) + var(--ios-shell-side-margin));
   }
 }
 
