@@ -1402,11 +1402,35 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     document.body.style.setProperty('--ios-shell-top', `${rect.top}px`);
     document.body.style.setProperty('--ios-shell-right', `${document.documentElement.clientWidth - rect.right}px`);
   }
-  window.addEventListener('resize', updateShellEdgeVariables);
-  window.addEventListener('orientationchange', updateShellEdgeVariables);
-  window.visualViewport?.addEventListener('resize', updateShellEdgeVariables);
   if (window.ResizeObserver && playerLayoutElement) new ResizeObserver(updateShellEdgeVariables).observe(playerLayoutElement);
-  updateShellEdgeVariables();
+
+  // iPhoneの縦画面で「縦に長い」（Safariのタブが「コンパクト」の時など）かを判定し、<html> に is-ios-tall を付ける。
+  // 上下にボタン用の黒帯（時計などの表示＋48px、最低52px）を作っても、
+  // 本体（細くした横幅 × --ios-tall-shell-aspect）が収まる高さがあれば「縦に長い」とする
+  const safeAreaProbe = document.createElement('div');
+  safeAreaProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;';
+  document.body.appendChild(safeAreaProbe);
+  function updateIosTallLayout() {
+    const root = document.documentElement;
+    if (!root.classList.contains('is-ios')) return;
+    const width = root.clientWidth;
+    const height = window.visualViewport?.height || window.innerHeight;
+    const styles = getComputedStyle(root);
+    const sideMargin = parseFloat(getComputedStyle(document.body).getPropertyValue('--ios-shell-side-margin')) || 0;
+    const aspect = parseFloat(styles.getPropertyValue('--ios-tall-shell-aspect')) || 1.5;
+    const safeTop = safeAreaProbe.getBoundingClientRect().height;
+    const letterbox = Math.max(52, safeTop + 48);
+    const needed = (width - 2 * sideMargin) * aspect + 2 * letterbox;
+    root.classList.toggle('is-ios-tall', height > width && height >= needed);
+  }
+  function updatePortraitLayout() {
+    updateIosTallLayout();
+    updateShellEdgeVariables();
+  }
+  window.addEventListener('resize', updatePortraitLayout);
+  window.addEventListener('orientationchange', updatePortraitLayout);
+  window.visualViewport?.addEventListener('resize', updatePortraitLayout);
+  updatePortraitLayout();
 
   restoreWallpaper();
   renderKeyMapControls();

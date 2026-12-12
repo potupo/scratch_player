@@ -1276,6 +1276,8 @@ body[data-wallpaper="teal"] .player-layout {
     --letterbox-top-keep-min-portrait: env(safe-area-inset-top);
     /* 本体の横幅を少し細くする（左右に --ios-shell-side-margin ずつすき間） */
     width: calc(100% - 2 * var(--ios-shell-side-margin));
+    /* 本体を上へ伸ばさず、上下の空きを同じにする（ふつうの縦画面は 0.5 で、本体が上に寄る） */
+    --letterbox-top-keep-portrait: 1;
     /* 本体の高さの上限（横幅 × --portrait-max-aspect）も、細くした本体の幅で計算する */
     --portrait-shell-ref-width: calc(100vw - 2 * var(--ios-shell-side-margin));
     /* 余った高さの分け方（上から：画面の上 / 画面 / 画面とボタンの間 / ボタン / START・STOP / 一番下）。
@@ -1304,29 +1306,35 @@ body[data-wallpaper="teal"] .player-layout {
   }
 }
 
-/* iPhoneで縦に長い時（Safariのタブが「コンパクト」の時など、縦が横の2倍以上）は、
-   高さに余裕があるので、ふつうの縦画面と同じく上にボタン用の黒帯を作り、ボタンはその中に置く。
-   縦横の比率のしきい値は (max-aspect-ratio: 1/2) の 1/2 で調整 */
-@media (orientation: portrait) and (max-width: 599px) and (max-aspect-ratio: 1/2) {
+/* iPhoneで縦に長い時（Safariのタブが「コンパクト」の時など）は、
+   高さに余裕があるので、Androidと同じく上にボタン用の黒帯を作り、ボタンはその中に置く。
+   「縦に長い」かどうかは js/app.js が測って <html> に is-ios-tall を付ける
+   （上下にボタン用の黒帯を作っても、本体（横幅 × --ios-tall-shell-aspect）が収まる高さがある時） */
+@media (orientation: portrait) and (max-width: 599px) {
   /* 本体の縦の長さの上限（横幅 × この値）。ふつうは :root の --portrait-max-aspect（1.7）。
-     縦に長いiPhoneでは本体が間延びするので、短くする */
+     縦に長いiPhoneでは本体が間延びするので、短くする（js/app.js の判定にも使う） */
   html.is-ios {
-    --portrait-max-aspect: 1.5;
+    --ios-tall-shell-aspect: 1.5;
   }
-  .is-ios body {
+  html.is-ios.is-ios-tall {
+    --portrait-max-aspect: var(--ios-tall-shell-aspect);
+  }
+  .is-ios.is-ios-tall body {
     /* 上下の黒帯：時計などの表示の下に、ボタンが入る高さを足す（ふつうの縦画面と同じ） */
     --letterbox-min: max(52px, calc(env(safe-area-inset-top) + 48px));
     padding-bottom: var(--letterbox-min);
   }
-  .is-ios .player-layout {
+  .is-ios.is-ios-tall .player-layout {
     /* ボタンは黒帯の中なので、本体の上の余白と画面の上の余りは元に戻す */
     padding-top: 18px;
     grid-template-rows: minmax(0, 0.3fr) auto minmax(0, 0.6fr) auto auto minmax(0, 1.6fr);
+    /* 上の黒帯を細くして本体を上へ伸ばす割合も、ふつうの縦画面と同じ（:root の値）に戻す */
+    --letterbox-top-keep-portrait: 0.5;
     /* 上の黒帯は、ボタンが収まる高さより細くしない（ふつうの縦画面と同じ） */
     --letterbox-top-keep-min-portrait: calc(env(safe-area-inset-top) + var(--menu-toggle-size-portrait) + 2 * var(--menu-toggle-gap-portrait));
   }
   /* ボタンは上の黒帯の中。右端は本体の右端にそろえる */
-  .is-ios .top-buttons {
+  .is-ios.is-ios-tall .top-buttons {
     top: calc(env(safe-area-inset-top) + var(--menu-toggle-gap-portrait));
     right: calc(env(safe-area-inset-right) + var(--ios-shell-side-margin));
   }
