@@ -131,8 +131,14 @@
 html, body {
   margin: 0;
   width: 100%;
+  /* ページの高さは「今見えている範囲」（100dvh）に合わせる。
+     iPhoneのSafariでは、タブバーの位置（コンパクト／下／上）によって 100% と 100dvh が食い違い、
+     本体の計算（100dvh を使っている）とずれてレイアウトが崩れるため。
+     100dvh を使えない古いブラウザーは、1行目の 100% を使う */
   height: 100%;
+  height: 100dvh;
   min-height: 100%;
+  min-height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   color: var(--text-main);
