@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const DEFAULT_PROJECT_ID = '743160343';
+  // 最初に開くゲームは default-project.txt に書く（作品のIDか共有URL）。
+  // FALLBACK_PROJECT_ID は、そのファイルを読めなかった時だけ使う予備のID。
+  const DEFAULT_PROJECT_FILE = 'default-project.txt';
+  const FALLBACK_PROJECT_ID = '743160343';
   const projectElement = document.getElementById('project');
   // 設定画面下部の状態表示（ログ）は削除済み。各処理からの書き込みが失敗しないよう、画面に出ない要素で受け止める
   const statusElement = document.getElementById('status') || document.createElement('p');
@@ -14,6 +17,10 @@
   const wallpaperFileInput = document.getElementById('wallpaper-file');
   const clearWallpaperButton = document.getElementById('clear-wallpaper');
   const customWallpaperRow = document.getElementById('custom-wallpaper-row');
+  const customColorRow = document.getElementById('custom-color-row');
+  const customShellColorInput = document.getElementById('custom-shell-color');
+  const customButtonColorInput = document.getElementById('custom-button-color');
+  const wallpaperSwatch = document.getElementById('wallpaper-swatch');
   const placeholder = document.getElementById('placeholder');
   const urlInput = document.getElementById('project-url');
   const ratingSection = document.getElementById('rating-section');
@@ -130,12 +137,13 @@
   function applyWallpaper(name) {
     const aliases = { default: 'classic', gradient: 'classic', grid: 'classic', gameboy: 'white' };
     const normalized = aliases[name] || name;
-    const allowed = ['classic', 'white', 'red', 'berry', 'purple', 'yellow', 'teal', 'custom'];
+    const allowed = ['classic', 'white', 'red', 'berry', 'purple', 'yellow', 'teal', 'color', 'custom'];
     const selected = allowed.includes(normalized) ? normalized : 'classic';
     const playerLayout = document.querySelector('.player-layout');
     document.body.dataset.wallpaper = selected;
     wallpaperSelect.value = selected;
     customWallpaperRow.hidden = selected !== 'custom';
+    if (customColorRow) customColorRow.hidden = selected !== 'color';
     if (selected === 'custom' && customSkinObjectUrl) {
       playerLayout.style.setProperty(
         '--player-skin-image', `linear-gradient(#10141b33, #10141b33), url("${customSkinObjectUrl}")`
@@ -145,9 +153,130 @@
     }
     try { localStorage.setItem('sgp-wallpaper', selected); }
     catch (error) { console.warn('Wallpaper setting could not be saved:', error); }
+    updateWallpaperSwatch();
   }
 
+  // 本体カラーの色の見本（本体の色・ABXYボタンの色）を、css/style.css の各カラーの値から読み取る。
+  // 一瞬だけ body の data-wallpaper を切り替えて読み、すぐ元に戻す（画面には出ない）
+  function readWallpaperColors(value) {
+    const playerLayout = document.querySelector('.player-layout');
+    if (!playerLayout) return null;
+    const previous = document.body.dataset.wallpaper;
+    document.body.dataset.wallpaper = value;
+    const styles = getComputedStyle(playerLayout);
+    // 色の見本はグラデーションを使わず単色にする。
+    // 本体は --shell-mid（本体の中間の色）、ボタンはグラデーションの最初の色を使う
+    const firstColor = value => (value.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|color\([^)]*\)/i) || [value])[0];
+    const colors = {
+      shell: styles.getPropertyValue('--shell-mid').trim(),
+      button: firstColor(styles.getPropertyValue('--abxy-face').trim()),
+      screen: styles.getPropertyValue('--screen-frame').trim()
+    };
+    document.body.dataset.wallpaper = previous;
+    if (value === 'custom') {
+      colors.shell = customSkinObjectUrl ? `url("${customSkinObjectUrl}")` : '';
+    }
+    return colors;
+  }
+  function paintSwatch(swatch, value) {
+    const colors = readWallpaperColors(value);
+    if (!swatch || !colors) return;
+    swatch.classList.toggle('is-empty-image', !colors.shell);
+    if (colors.shell) swatch.style.setProperty('--swatch-shell', colors.shell);
+    else swatch.style.removeProperty('--swatch-shell');
+    swatch.style.setProperty('--swatch-button', colors.button);
+    if (colors.screen) swatch.style.setProperty('--swatch-screen', colors.screen);
+  }
+  // 選択欄の左の見本と、色付きの一覧の見本・選択中の印をまとめて更新する
+  function updateWallpaperSwatch() {
+    paintSwatch(wallpaperSwatch, wallpaperSelect.value);
+    if (wallpaperPickerLabel) {
+      wallpaperPickerLabel.textContent = wallpaperSelect.selectedOptions[0]?.textContent || '';
+    }
+    wallpaperPickerList?.querySelectorAll('.wallpaper-picker-option').forEach(item => {
+      item.setAttribute('aria-selected', String(item.dataset.value === wallpaperSelect.value));
+      paintSwatch(item.querySelector('.wallpaper-swatch'), item.dataset.value);
+    });
+  }
+
+  // 色付きのプルダウン：元の選択欄（#wallpaper-select）の項目から、見本付きの一覧を作る
+  const wallpaperPickerButton = document.getElementById('wallpaper-picker-button');
+  const wallpaperPickerLabel = document.getElementById('wallpaper-picker-label');
+  const wallpaperPickerList = document.getElementById('wallpaper-picker-list');
+  function setWallpaperPickerOpen(open) {
+    if (!wallpaperPickerList || !wallpaperPickerButton) return;
+    wallpaperPickerList.hidden = !open;
+    wallpaperPickerButton.setAttribute('aria-expanded', String(open));
+  }
+  if (wallpaperPickerList && wallpaperPickerButton) {
+    for (const option of wallpaperSelect.options) {
+      const item = document.createElement('li');
+      item.className = 'wallpaper-picker-option';
+      item.setAttribute('role', 'option');
+      item.tabIndex = 0;
+      item.dataset.value = option.value;
+      item.innerHTML = '<span class="wallpaper-swatch" aria-hidden="true"><span class="wallpaper-swatch-button"></span></span><span></span>';
+      item.lastElementChild.textContent = option.textContent;
+      const choose = () => {
+        setWallpaperPickerOpen(false);
+        wallpaperSelect.value = option.value;
+        wallpaperSelect.dispatchEvent(new Event('change'));
+        updateWallpaperSwatch();
+        wallpaperPickerButton.focus();
+      };
+      item.addEventListener('click', choose);
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
+      });
+      wallpaperPickerList.appendChild(item);
+    }
+    wallpaperPickerButton.addEventListener('click', () => setWallpaperPickerOpen(wallpaperPickerList.hidden));
+    // 一覧の外を押したら閉じる
+    document.addEventListener('pointerdown', event => {
+      if (!wallpaperPickerList.hidden && !wallpaperPickerList.contains(event.target) && !wallpaperPickerButton.contains(event.target)) {
+        setWallpaperPickerOpen(false);
+      }
+    });
+  }
+
+  // カスタムカラー：選んだ色を本体に反映して、このブラウザー内に保存する
+  const DEFAULT_CUSTOM_COLORS = { shell: '#3f8fd2', button: '#f2c41a' };
+  function isHexColor(value) { return /^#[0-9a-f]{6}$/i.test(value || ''); }
+  // ボタンの色が明るい時は文字を黒っぽく、暗い時は白にする（文字が読めるように）
+  function readableTextColor(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance > 0.35 ? '#2b2a2f' : '#ffffff';
+  }
+  function applyCustomColors(colors, save = true) {
+    const shell = isHexColor(colors?.shell) ? colors.shell : DEFAULT_CUSTOM_COLORS.shell;
+    const button = isHexColor(colors?.button) ? colors.button : DEFAULT_CUSTOM_COLORS.button;
+    document.body.style.setProperty('--custom-shell-color', shell);
+    document.body.style.setProperty('--custom-button-color', button);
+    document.body.style.setProperty('--custom-button-text', readableTextColor(button));
+    if (customShellColorInput) customShellColorInput.value = shell;
+    if (customButtonColorInput) customButtonColorInput.value = button;
+    if (save) {
+      try { localStorage.setItem('sgp-custom-colors', JSON.stringify({ shell, button })); }
+      catch (error) { console.warn('Custom colors could not be saved:', error); }
+    }
+    updateWallpaperSwatch();
+  }
+  function restoreCustomColors() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('sgp-custom-colors') || 'null'); }
+    catch { saved = null; }
+    applyCustomColors(saved || DEFAULT_CUSTOM_COLORS, false);
+  }
+  function onCustomColorInput() {
+    applyCustomColors({ shell: customShellColorInput.value, button: customButtonColorInput.value });
+  }
+  customShellColorInput?.addEventListener('input', onCustomColorInput);
+  customButtonColorInput?.addEventListener('input', onCustomColorInput);
+
   async function restoreWallpaper() {
+    restoreCustomColors();
     try {
       const saved = localStorage.getItem('sgp-wallpaper') || 'classic';
       if (saved === 'custom') {
@@ -247,6 +376,26 @@
     );
 
     scaffolding.appendTo(projectElement);
+    holdScriptsUntilStart();
+  }
+
+  // START を押すまでゲームを動かさない。
+  // scaffolding.start() は中で緑の旗も押してしまうので、読み込み後は vm.start()（画面の表示だけ）を使う。
+  // さらに、START を押すまではキー・クリック・タイマーなどで始まるスクリプトも動かないように止めておく。
+  // START を押すと旗が押されて動き出し、STOP を押すとまた START 待ちに戻る。
+  let isGameStarted = false;
+  function holdScriptsUntilStart() {
+    const runtime = scaffolding.vm.runtime;
+    const startHats = runtime.startHats.bind(runtime);
+    runtime.startHats = (...args) => (isGameStarted ? startHats(...args) : []);
+  }
+  function showProjectWithoutStarting() {
+    isGameStarted = false;
+    scaffolding.vm.start();
+  }
+  function startGame() {
+    isGameStarted = true;
+    scaffolding.greenFlag();
   }
 
   // ゲームの読み込みに失敗した時だけ、リンク入力欄の下に理由を表示する（message を空にすると消える）
@@ -282,7 +431,7 @@
       await scaffolding.loadProject(project.data);
       if (thisLoad !== loadSequence) return false;
 
-      scaffolding.start();
+      showProjectWithoutStarting();
       loadedProjectId = projectId;
       hasLoadedProject = true;
       scratchProjectLink.href = `https://scratch.mit.edu/projects/${projectId}/`;
@@ -606,9 +755,10 @@
     }
 
     // ZIP内のD-pad SVG素材を、書き出しHTMLではdata URIにして単体動作を維持する。
+    // （十字キーの穴 hole.svg も同じように埋め込む）
     const dpadStates = ['neutral', 'up', 'down', 'left', 'right', 'up-left', 'up-right', 'down-left', 'down-right'];
-    await Promise.all(dpadStates.map(async state => {
-      const assetName = `state-${state}.svg`;
+    const dpadAssetNames = [...dpadStates.map(state => `state-${state}.svg`), 'hole.svg', 'mask.svg'];
+    await Promise.all(dpadAssetNames.map(async assetName => {
       const assetUrl = new URL(`assets/dpad/${assetName}`, document.baseURI);
       const response = await fetch(assetUrl.href);
       if (!response.ok) throw new Error(`D-pad素材を読み込めません: ${assetName}`);
@@ -632,11 +782,11 @@
 </head><body data-wallpaper="classic">
 <main class="player-layout">
 <section class="controls dpad state-neutral" aria-label="方向キー">
-<button class="control up" data-key="ArrowUp" aria-label="上"></button><button class="control left" data-key="ArrowLeft" aria-label="左"></button><button class="control right" data-key="ArrowRight" aria-label="右"></button><button class="control down" data-key="ArrowDown" aria-label="下"></button></section>
+<span class="dpad-hole" aria-hidden="true"></span><span class="dpad-key" aria-hidden="true"><span class="dpad-wall" style="--i:6"></span><span class="dpad-wall" style="--i:5"></span><span class="dpad-wall" style="--i:4"></span><span class="dpad-wall" style="--i:3"></span><span class="dpad-wall" style="--i:2"></span><span class="dpad-wall" style="--i:1"></span><span class="dpad-face"></span></span><button class="control up" data-key="ArrowUp" aria-label="上"></button><button class="control left" data-key="ArrowLeft" aria-label="左"></button><button class="control right" data-key="ArrowRight" aria-label="右"></button><button class="control down" data-key="ArrowDown" aria-label="下"></button></section>
 <section class="game-area" aria-label="ゲーム画面"><div id="project" class="project"><div id="placeholder" class="placeholder"><div class="loader"></div><p id="loading-status">ゲームを準備しています…</p></div></div></section>
 <section class="controls action-buttons" aria-label="アクションボタン">
 <button class="control button-y" data-key="y" aria-label="Y">Y</button><button class="control button-x" data-key="x" aria-label="X">X</button><button class="control button-b" data-key="b" aria-label="B">B</button><button class="control button-a" data-key="a" aria-label="A">A</button></section>
-<div class="system-buttons" aria-label="ゲーム操作"><button id="green-flag" class="system-button start-button" type="button">START</button><button id="stop-button" class="system-button stop-button" type="button">STOP</button></div></main>
+<div class="system-buttons" aria-label="ゲーム操作"><button id="green-flag" class="system-button start-button" type="button"><svg class="system-button-icon flag-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="2.2" height="19" rx="1.1" fill="#2f6f2a"/><path d="M6.2 4.2c3-1.6 5.2 1.1 8.2 0s4-1.1 5.6-.2v8.6c-1.6-.9-2.6-.9-5.6.2s-5.2-1.6-8.2 0z" fill="#4cbf56" stroke="#2e8b38" stroke-width="1.2" stroke-linejoin="round"/></svg><span>START</span></button><button id="stop-button" class="system-button stop-button" type="button"><svg class="system-button-icon stop-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8,2.5 16,2.5 21.5,8 21.5,16 16,21.5 8,21.5 2.5,16 2.5,8" fill="#ec5959" stroke="#b84848" stroke-width="1.2" stroke-linejoin="round"/></svg><span>STOP</span></button></div></main>
 <script>
 (() => {
 'use strict';
@@ -740,25 +890,65 @@ const actionKeyReleaseTimers = new Map();
 const ACTION_MIN_PRESS_MS = 60;
 const actionButtons = [...document.querySelectorAll('.action-buttons .control[data-key]')];
 const actionButtonsElement = document.querySelector('.action-buttons');
-function getActionButtonsAtPoint(event) {
- const candidates = actionButtons.map(button => {
+// 同時押しの判定（専用HTMLのテンプレート側も同じ値）。
+// 2つのボタンの「間」を押している時だけ同時押しにして、ふつうに押した時に同時押しにならないようにする。
+//   ACTION_PAIR_MAX_RATIO：2つ目のボタンまでの距離が、1つ目までの距離の何倍以内なら同時押しにするか（1 に近いほど、ちょうど真ん中でないと同時押しにならない）
+//   ACTION_PAIR_MAX_DISTANCE：2つ目のボタンの中心からの距離の上限（ボタンの大きさの何倍か）
+//   ACTION_PAIR_MIN_OFFCENTER：1つ目のボタンの中心からこれ以上離れている時だけ同時押しにする（ボタンの大きさの何倍か。ボタンの真ん中付近を押した時は単押し）
+const ACTION_PAIR_MAX_RATIO = 1.3;
+const ACTION_PAIR_MAX_DISTANCE = 0.9;
+const ACTION_PAIR_MIN_OFFCENTER = 0.42;
+function getActionButtonsAtPoint(event, allowedButtons = actionButtons) {
+ const candidates = allowedButtons.map(button => {
   const rect = button.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
-  return {button, key: button.dataset.key, distance: Math.hypot(event.clientX - cx, event.clientY - cy), radius: Math.min(rect.width, rect.height) * 0.78, size: Math.min(rect.width, rect.height)};
+  return {button, distance: Math.hypot(event.clientX - cx, event.clientY - cy), radius: Math.min(rect.width, rect.height) * 0.78, size: Math.min(rect.width, rect.height)};
  }).sort((a, b) => a.distance - b.distance);
  if (!candidates.length) return [];
- // 2つのボタンの間を押している時は、少し外側（ボタンの大きさ×0.95以内）まで反応させる
- const isPair = Boolean(candidates[1] && candidates[1].distance <= candidates[1].size * 1.1 && candidates[1].distance <= candidates[0].distance * 2.0
+ const [first, second, third] = candidates;
+ const isPair = Boolean(second
+  && first.distance >= first.size * ACTION_PAIR_MIN_OFFCENTER
+  && second.distance <= second.size * ACTION_PAIR_MAX_DISTANCE
+  && second.distance <= first.distance * ACTION_PAIR_MAX_RATIO
   // ひし形の真ん中のように3つ以上が同じくらい近い時は同時押しにしない
-  && !(candidates[2] && candidates[2].distance < candidates[1].distance * 1.15));
- if (candidates[0].distance > (isPair ? candidates[0].size * 0.95 : candidates[0].radius)) return [];
- const selected = [candidates[0]];
- // 親指が隣接ボタンの間にある場合、近接する2ボタンを同時入力にする。
- // 判定を甘くするため、2つ目のボタンは「ボタンの大きさ×1.1以内」かつ「1つ目までの距離の2.0倍以内」なら同時押しにする。
- // 数値を大きくすると同時押しになりやすく、小さくすると単押しになりやすい。
- if (isPair) selected.push(candidates[1]);
- return selected.map(item => item.button);
+  && !(third && third.distance < second.distance * 1.15));
+ if (first.distance > (isPair ? first.size * ACTION_PAIR_MAX_DISTANCE : first.radius)) return [];
+ return isPair ? [first.button, second.button] : [first.button];
+}
+function pressActionButton(button) {
+ const key = button.dataset.key;
+ const count = actionKeyCounts.get(key) || 0;
+ actionKeyCounts.set(key, count + 1);
+ if (count === 0) {
+  const releaseTimer = actionKeyReleaseTimers.get(key);
+  if (releaseTimer) { clearTimeout(releaseTimer); actionKeyReleaseTimers.delete(key); }
+  if (!heldKeys.has(key)) {
+   heldKeys.add(key);
+   actionKeyDownTimes.set(key, performance.now());
+   sendKey(key, true);
+  }
+ }
+ button.classList.add('pressed');
+}
+function releaseActionButton(button) {
+ const key = button.dataset.key;
+ const count = (actionKeyCounts.get(key) || 1) - 1;
+ if (count <= 0) {
+  actionKeyCounts.delete(key);
+  button.classList.remove('pressed');
+  const downTime = actionKeyDownTimes.get(key) ?? performance.now();
+  const remaining = Math.max(0, ACTION_MIN_PRESS_MS - (performance.now() - downTime));
+  const releaseTimer = setTimeout(() => {
+   actionKeyReleaseTimers.delete(key);
+   if ((actionKeyCounts.get(key) || 0) === 0 && heldKeys.has(key)) {
+    heldKeys.delete(key);
+    actionKeyDownTimes.delete(key);
+    sendKey(key, false);
+   }
+  }, remaining);
+  actionKeyReleaseTimers.set(key, releaseTimer);
+ } else actionKeyCounts.set(key, count);
 }
 function pressActionPointer(event) {
  if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -767,49 +957,51 @@ function pressActionPointer(event) {
  const buttons = getActionButtonsAtPoint(event);
  if (!buttons.length) return;
  actionButtonsElement.setPointerCapture?.(event.pointerId);
- const keys = buttons.map(button => button.dataset.key);
- activeActionPointers.set(event.pointerId, {keys, buttons});
- for (const button of buttons) {
-  const key = button.dataset.key;
-  const count = actionKeyCounts.get(key) || 0;
-  actionKeyCounts.set(key, count + 1);
-  if (count === 0) {
-   const releaseTimer = actionKeyReleaseTimers.get(key);
-   if (releaseTimer) { clearTimeout(releaseTimer); actionKeyReleaseTimers.delete(key); }
-   if (!heldKeys.has(key)) {
-    heldKeys.add(key);
-    actionKeyDownTimes.set(key, performance.now());
-    sendKey(key, true);
-   }
-  }
-  button.classList.add('pressed');
- }
+ activeActionPointers.set(event.pointerId, {buttons, startX: event.clientX, startY: event.clientY});
+ buttons.forEach(pressActionButton);
+}
+// 押したまま指を動かした時：指が離れたボタンは離し、新しく指が乗ったボタンを押す
+// （これがないと、最初に押したボタンが指を離すまで押されたままになる。専用HTMLのテンプレート側も同じ処理）
+// 押したまま真っすぐ滑らせている時は、その線の上にあるボタンだけを受け付ける。
+// 例：Y→A（横）の時はXとBを、X→B（縦）の時はYとAを押さない（斜めのY→Xなども同じ考え方）。
+//   ACTION_SLIDE_MIN_MOVE：押し始めた所からこれ以上動いたら方向で絞る（ボタンの大きさの何倍か）
+//   ACTION_SLIDE_LINE_WIDTH：滑らせている線からボタンの中心までの距離がこれ以内なら受け付ける（ボタンの大きさの何倍か。小さいほど厳しい）
+const ACTION_SLIDE_MIN_MOVE = 0.35;
+const ACTION_SLIDE_LINE_WIDTH = 0.55;
+function getButtonsAlongSlide(active, event) {
+ const dx = event.clientX - active.startX;
+ const dy = event.clientY - active.startY;
+ const moved = Math.hypot(dx, dy);
+ const rect = actionButtons[0]?.getBoundingClientRect();
+ const size = rect ? Math.min(rect.width, rect.height) : 0;
+ if (!size || moved < size * ACTION_SLIDE_MIN_MOVE) return actionButtons;
+ const ux = dx / moved;
+ const uy = dy / moved;
+ return actionButtons.filter(button => {
+  const r = button.getBoundingClientRect();
+  const bx = r.left + r.width / 2 - active.startX;
+  const by = r.top + r.height / 2 - active.startY;
+  const along = bx * ux + by * uy;
+  const across = Math.abs(bx * uy - by * ux);
+  return across <= size * ACTION_SLIDE_LINE_WIDTH && along >= -size * 0.5;
+ });
+}
+function moveActionPointer(event) {
+ const active = activeActionPointers.get(event.pointerId);
+ if (!active) return;
+ const next = getActionButtonsAtPoint(event, getButtonsAlongSlide(active, event));
+ for (const button of active.buttons) if (!next.includes(button)) releaseActionButton(button);
+ for (const button of next) if (!active.buttons.includes(button)) pressActionButton(button);
+ active.buttons = next;
 }
 function releaseActionPointer(event) {
  const active = activeActionPointers.get(event.pointerId);
  if (!active) return;
  activeActionPointers.delete(event.pointerId);
- for (const button of active.buttons) {
-  const key = button.dataset.key;
-  const count = (actionKeyCounts.get(key) || 1) - 1;
-  if (count <= 0) {
-   actionKeyCounts.delete(key);
-   button.classList.remove('pressed');
-   const downTime = actionKeyDownTimes.get(key) ?? performance.now();
-   const remaining = Math.max(0, ACTION_MIN_PRESS_MS - (performance.now() - downTime));
-   const releaseTimer = setTimeout(() => {
-    actionKeyReleaseTimers.delete(key);
-    if ((actionKeyCounts.get(key) || 0) === 0 && heldKeys.has(key)) {
-     heldKeys.delete(key);
-     actionKeyDownTimes.delete(key);
-     sendKey(key, false);
-    }
-   }, remaining);
-   actionKeyReleaseTimers.set(key, releaseTimer);
-  } else actionKeyCounts.set(key, count);
- }
+ active.buttons.forEach(releaseActionButton);
 }
 actionButtonsElement.addEventListener('pointerdown', pressActionPointer);
+actionButtonsElement.addEventListener('pointermove', moveActionPointer);
 actionButtonsElement.addEventListener('pointerup', releaseActionPointer);
 actionButtonsElement.addEventListener('pointercancel', releaseActionPointer);
 actionButtonsElement.addEventListener('lostpointercapture', releaseActionPointer);
@@ -836,8 +1028,11 @@ function releaseAll() {
  document.querySelectorAll('.control.pressed').forEach(b => b.classList.remove('pressed'));
  updateDpadTilt();
 }
-document.getElementById('green-flag').addEventListener('click', () => scaffolding?.greenFlag());
-document.getElementById('stop-button').addEventListener('click', () => { releaseAll(); scaffolding?.stopAll(); });
+document.querySelectorAll('.system-button').forEach(button => { const release = () => button.classList.remove('pressed'); button.addEventListener('pointerdown', () => button.classList.add('pressed')); ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => button.addEventListener(type, release)); });
+// START を押すまでゲームを動かさない（本体のプレイヤーと同じ。scaffolding.start() は旗も押すので、読み込み後は vm.start() だけにする）
+let isGameStarted = false;
+document.getElementById('green-flag').addEventListener('click', () => { if (!scaffolding) return; isGameStarted = true; scaffolding.greenFlag(); });
+document.getElementById('stop-button').addEventListener('click', () => { releaseAll(); scaffolding?.stopAll(); isGameStarted = false; });
 window.addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 (async () => {
  try {
@@ -846,9 +1041,11 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
   const storage = scaffolding.storage;
   storage.addWebStore([storage.AssetType.ImageVector, storage.AssetType.ImageBitmap, storage.AssetType.Sound], asset => 'https://assets.scratch.mit.edu/internalapi/asset/' + asset.assetId + '.' + asset.dataFormat + '/get/');
   scaffolding.appendTo(projectElement);
+  const runtime = scaffolding.vm.runtime; const startHats = runtime.startHats.bind(runtime);
+  runtime.startHats = (...args) => (isGameStarted ? startHats(...args) : []);
   const binary = atob(PROJECT_B64); const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  await scaffolding.loadProject(bytes); scaffolding.start(); placeholder.hidden = true; document.title = GAME_TITLE;
+  await scaffolding.loadProject(bytes); scaffolding.vm.start(); placeholder.hidden = true; document.title = GAME_TITLE;
  } catch (error) { status(error.message || 'ゲームの読み込みに失敗しました。'); console.error(error); }
 })();
 })();
@@ -876,7 +1073,7 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
       else scaffolding.stopAll();
       clearProjectMonitors();
       await scaffolding.loadProject(data);
-      scaffolding.start();
+      showProjectWithoutStarting();
       loadedProjectId = null;
       hasLoadedProject = true;
       ratingSection.hidden = true;
@@ -1171,24 +1368,65 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
   const ACTION_MIN_PRESS_MS = 60;
   const actionButtons = [...document.querySelectorAll('.action-buttons .control[data-key]')];
   const actionButtonsElement = document.querySelector('.action-buttons');
-  function getActionButtonsAtPoint(event) {
-    const candidates = actionButtons.map(button => {
+  // 同時押しの判定（専用HTMLのテンプレート側も同じ値）。
+  // 2つのボタンの「間」を押している時だけ同時押しにして、ふつうに押した時に同時押しにならないようにする。
+  //   ACTION_PAIR_MAX_RATIO：2つ目のボタンまでの距離が、1つ目までの距離の何倍以内なら同時押しにするか（1 に近いほど、ちょうど真ん中でないと同時押しにならない）
+  //   ACTION_PAIR_MAX_DISTANCE：2つ目のボタンの中心からの距離の上限（ボタンの大きさの何倍か）
+  //   ACTION_PAIR_MIN_OFFCENTER：1つ目のボタンの中心からこれ以上離れている時だけ同時押しにする（ボタンの大きさの何倍か。ボタンの真ん中付近を押した時は単押し）
+  const ACTION_PAIR_MAX_RATIO = 1.3;
+  const ACTION_PAIR_MAX_DISTANCE = 0.9;
+  const ACTION_PAIR_MIN_OFFCENTER = 0.42;
+  function getActionButtonsAtPoint(event, allowedButtons = actionButtons) {
+    const candidates = allowedButtons.map(button => {
       const rect = button.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      return { button, distance: Math.hypot(event.clientX - cx, event.clientY - cy), radius: Math.min(rect.width, rect.height) * 0.78, size: Math.min(rect.width, rect.height) };
+      return {button, distance: Math.hypot(event.clientX - cx, event.clientY - cy), radius: Math.min(rect.width, rect.height) * 0.78, size: Math.min(rect.width, rect.height)};
     }).sort((a, b) => a.distance - b.distance);
     if (!candidates.length) return [];
-    // 2つのボタンの間を押している時は、少し外側（ボタンの大きさ×0.95以内）まで反応させる
-    const isPair = Boolean(candidates[1] && candidates[1].distance <= candidates[1].size * 1.1 && candidates[1].distance <= candidates[0].distance * 2.0
-     // ひし形の真ん中のように3つ以上が同じくらい近い時は同時押しにしない
-     && !(candidates[2] && candidates[2].distance < candidates[1].distance * 1.15));
-    if (candidates[0].distance > (isPair ? candidates[0].size * 0.95 : candidates[0].radius)) return [];
-    const selected = [candidates[0]];
-    // 同時押しの判定を甘くするため、2つ目のボタンは「ボタンの大きさ×1.1以内」かつ「1つ目までの距離の2.0倍以内」なら同時押しにする。
-    // 数値を大きくすると同時押しになりやすく、小さくすると単押しになりやすい（専用HTMLのテンプレート側も同じ値）
-    if (isPair) selected.push(candidates[1]);
-    return selected.map(item => item.button);
+    const [first, second, third] = candidates;
+    const isPair = Boolean(second
+      && first.distance >= first.size * ACTION_PAIR_MIN_OFFCENTER
+      && second.distance <= second.size * ACTION_PAIR_MAX_DISTANCE
+      && second.distance <= first.distance * ACTION_PAIR_MAX_RATIO
+      // ひし形の真ん中のように3つ以上が同じくらい近い時は同時押しにしない
+      && !(third && third.distance < second.distance * 1.15));
+    if (first.distance > (isPair ? first.size * ACTION_PAIR_MAX_DISTANCE : first.radius)) return [];
+    return isPair ? [first.button, second.button] : [first.button];
+  }
+  function pressActionButton(button) {
+    const key = button.dataset.key;
+    const count = actionKeyCounts.get(key) || 0;
+    actionKeyCounts.set(key, count + 1);
+    if (count === 0) {
+      const releaseTimer = actionKeyReleaseTimers.get(key);
+      if (releaseTimer) { clearTimeout(releaseTimer); actionKeyReleaseTimers.delete(key); }
+      if (!heldKeys.has(key)) {
+        heldKeys.add(key);
+        actionKeyDownTimes.set(key, performance.now());
+        sendKey(key, true);
+      }
+    }
+    button.classList.add('pressed');
+  }
+  function releaseActionButton(button) {
+    const key = button.dataset.key;
+    const count = (actionKeyCounts.get(key) || 1) - 1;
+    if (count <= 0) {
+      actionKeyCounts.delete(key);
+      button.classList.remove('pressed');
+      const downTime = actionKeyDownTimes.get(key) ?? performance.now();
+      const remaining = Math.max(0, ACTION_MIN_PRESS_MS - (performance.now() - downTime));
+      const releaseTimer = setTimeout(() => {
+        actionKeyReleaseTimers.delete(key);
+        if ((actionKeyCounts.get(key) || 0) === 0 && heldKeys.has(key)) {
+          heldKeys.delete(key);
+          actionKeyDownTimes.delete(key);
+          sendKey(key, false);
+        }
+      }, remaining);
+      actionKeyReleaseTimers.set(key, releaseTimer);
+    } else actionKeyCounts.set(key, count);
   }
   function pressActionPointer(event) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -1197,49 +1435,51 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     const buttons = getActionButtonsAtPoint(event);
     if (!buttons.length) return;
     actionButtonsElement.setPointerCapture?.(event.pointerId);
-    const keys = buttons.map(button => button.dataset.key);
-    activeActionPointers.set(event.pointerId, { keys, buttons });
-    for (const button of buttons) {
-      const key = button.dataset.key;
-      const count = actionKeyCounts.get(key) || 0;
-      actionKeyCounts.set(key, count + 1);
-      if (count === 0) {
-        const releaseTimer = actionKeyReleaseTimers.get(key);
-        if (releaseTimer) { clearTimeout(releaseTimer); actionKeyReleaseTimers.delete(key); }
-        if (!heldKeys.has(key)) {
-          heldKeys.add(key);
-          actionKeyDownTimes.set(key, performance.now());
-          sendKey(key, true);
-        }
-      }
-      button.classList.add('pressed');
-    }
+    activeActionPointers.set(event.pointerId, {buttons, startX: event.clientX, startY: event.clientY});
+    buttons.forEach(pressActionButton);
+  }
+  // 押したまま指を動かした時：指が離れたボタンは離し、新しく指が乗ったボタンを押す
+  // （これがないと、最初に押したボタンが指を離すまで押されたままになる。専用HTMLのテンプレート側も同じ処理）
+  // 押したまま真っすぐ滑らせている時は、その線の上にあるボタンだけを受け付ける。
+  // 例：Y→A（横）の時はXとBを、X→B（縦）の時はYとAを押さない（斜めのY→Xなども同じ考え方）。
+  //   ACTION_SLIDE_MIN_MOVE：押し始めた所からこれ以上動いたら方向で絞る（ボタンの大きさの何倍か）
+  //   ACTION_SLIDE_LINE_WIDTH：滑らせている線からボタンの中心までの距離がこれ以内なら受け付ける（ボタンの大きさの何倍か。小さいほど厳しい）
+  const ACTION_SLIDE_MIN_MOVE = 0.35;
+  const ACTION_SLIDE_LINE_WIDTH = 0.55;
+  function getButtonsAlongSlide(active, event) {
+    const dx = event.clientX - active.startX;
+    const dy = event.clientY - active.startY;
+    const moved = Math.hypot(dx, dy);
+    const rect = actionButtons[0]?.getBoundingClientRect();
+    const size = rect ? Math.min(rect.width, rect.height) : 0;
+    if (!size || moved < size * ACTION_SLIDE_MIN_MOVE) return actionButtons;
+    const ux = dx / moved;
+    const uy = dy / moved;
+    return actionButtons.filter(button => {
+      const r = button.getBoundingClientRect();
+      const bx = r.left + r.width / 2 - active.startX;
+      const by = r.top + r.height / 2 - active.startY;
+      const along = bx * ux + by * uy;
+      const across = Math.abs(bx * uy - by * ux);
+      return across <= size * ACTION_SLIDE_LINE_WIDTH && along >= -size * 0.5;
+    });
+  }
+  function moveActionPointer(event) {
+    const active = activeActionPointers.get(event.pointerId);
+    if (!active) return;
+    const next = getActionButtonsAtPoint(event, getButtonsAlongSlide(active, event));
+    for (const button of active.buttons) if (!next.includes(button)) releaseActionButton(button);
+    for (const button of next) if (!active.buttons.includes(button)) pressActionButton(button);
+    active.buttons = next;
   }
   function releaseActionPointer(event) {
     const active = activeActionPointers.get(event.pointerId);
     if (!active) return;
     activeActionPointers.delete(event.pointerId);
-    for (const button of active.buttons) {
-      const key = button.dataset.key;
-      const count = (actionKeyCounts.get(key) || 1) - 1;
-      if (count <= 0) {
-        actionKeyCounts.delete(key);
-        button.classList.remove('pressed');
-        const downTime = actionKeyDownTimes.get(key) ?? performance.now();
-        const remaining = Math.max(0, ACTION_MIN_PRESS_MS - (performance.now() - downTime));
-        const releaseTimer = setTimeout(() => {
-          actionKeyReleaseTimers.delete(key);
-          if ((actionKeyCounts.get(key) || 0) === 0 && heldKeys.has(key)) {
-            heldKeys.delete(key);
-            actionKeyDownTimes.delete(key);
-            sendKey(key, false);
-          }
-        }, remaining);
-        actionKeyReleaseTimers.set(key, releaseTimer);
-      } else actionKeyCounts.set(key, count);
-    }
+    active.buttons.forEach(releaseActionButton);
   }
   actionButtonsElement.addEventListener('pointerdown', pressActionPointer);
+  actionButtonsElement.addEventListener('pointermove', moveActionPointer);
   actionButtonsElement.addEventListener('pointerup', releaseActionPointer);
   actionButtonsElement.addEventListener('pointercancel', releaseActionPointer);
   actionButtonsElement.addEventListener('lostpointercapture', releaseActionPointer);
@@ -1346,14 +1586,23 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     }
   });
 
+  // START / STOP を押している間は .pressed を付けて、押し込んだ見た目にする
+  // （iPhoneのSafariは :active が効きにくいので、指が触れている間を自分で判定する）
+  document.querySelectorAll('.system-button').forEach(button => {
+    const release = () => button.classList.remove('pressed');
+    button.addEventListener('pointerdown', () => button.classList.add('pressed'));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => button.addEventListener(type, release));
+  });
+
   // START / STOP は設定メニューではなく、本体レイアウト上の物理ボタン風UIで操作する。
   document.getElementById('green-flag').addEventListener('click', () => {
-    if (scaffolding && hasLoadedProject) scaffolding.greenFlag();
+    if (scaffolding && hasLoadedProject) startGame();
   });
 
   document.getElementById('stop-button').addEventListener('click', () => {
     releaseAllKeys();
     scaffolding?.stopAll();
+    isGameStarted = false;
   });
 
   // フルスクリーン。iPhoneのSafariはページのフルスクリーンに対応していないので、
@@ -1476,11 +1725,33 @@ window.addEventListener('blur', releaseAll); document.addEventListener('visibili
     if (developerTools) developerTools.hidden = !(isLocalHost || devParam === '1' || remembered);
   })();
   // QRコード経由で開かれた場合はURLのprojectパラメータを優先する。
-  // 数字の作品IDとして妥当な値だけを採用し、それ以外は従来の既定作品を読み込む。
+  // 数字の作品IDとして妥当な値だけを採用し、それ以外は default-project.txt の作品を読み込む。
   const startupParams = new URLSearchParams(window.location.search);
   const requestedProjectId = startupParams.get('project');
-  const startupProjectId = requestedProjectId && /^\d+$/.test(requestedProjectId)
-    ? requestedProjectId
-    : DEFAULT_PROJECT_ID;
-  loadProject(startupProjectId);
+  if (requestedProjectId && /^\d+$/.test(requestedProjectId)) loadProject(requestedProjectId);
+  else loadDefaultProject();
+
+  // default-project.txt から最初に開く作品のIDを読む。# で始まる行と空行は読み飛ばす。
+  async function readDefaultProjectId() {
+    try {
+      // no-store：ファイルを書きかえたら、次に開いた時にすぐ反映されるようにする
+      const response = await fetch(DEFAULT_PROJECT_FILE, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const line = (await response.text()).split(/\r?\n/).map(text => text.trim()).find(text => text && !text.startsWith('#'));
+      return extractProjectId(line || '');
+    } catch (error) {
+      console.warn(`${DEFAULT_PROJECT_FILE} を読めないため、予備の作品を開きます:`, error);
+      return FALLBACK_PROJECT_ID;
+    }
+  }
+
+  async function loadDefaultProject() {
+    const initialInput = urlInput.value;
+    const sequenceBefore = loadSequence;
+    const projectId = await readDefaultProjectId();
+    // 待っている間に別のゲームの読み込みが始まっていたら、そちらを優先する
+    if (loadSequence !== sequenceBefore) return;
+    if (urlInput.value === initialInput) urlInput.value = `https://scratch.mit.edu/projects/${projectId}/`;
+    loadProject(projectId);
+  }
 })();

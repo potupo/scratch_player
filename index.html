@@ -12,7 +12,7 @@
   <title>Scratch Game Player</title>
   <!-- ?v= の後ろは版番号。css/style.css や js/app.js を変えたら、ここと下の js/app.js の番号を新しくする
        （番号が変わると、スマホのブラウザーに残っている古いファイルを使わず、必ず新しいファイルを読み込む） -->
-  <link rel="stylesheet" href="css/style.css?v=20261212-1">
+  <link rel="stylesheet" href="css/style.css?v=20261216-1">
   <!-- iPhone・iPad（iOS）の時だけ <html> に is-ios を付ける（縦画面のレイアウトを変えるため。css/style.css の「iPhone（iOS）の縦画面」） -->
   <script>
     if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
@@ -22,7 +22,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@turbowarp/packager@3.14.0/dist/scaffolding/scaffolding-min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- プレイヤー本体の処理（キー割り当て・警告・QRコードなど） -->
-  <script src="js/app.js?v=20261212-1" defer></script>
+  <script src="js/app.js?v=20261216-1" defer></script>
 </head>
 <body data-wallpaper="classic">
   <div class="top-buttons" aria-label="プレイヤーメニュー">
@@ -99,8 +99,13 @@
     </form>
 
     <div class="settings-section">
-      <label for="wallpaper-select">本体カラー・デザイン</label>
-      <select id="wallpaper-select">
+      <label for="wallpaper-picker-button">本体カラー・デザイン</label>
+      <!-- 左の丸は、選んでいる本体カラーの見本（本体の色と、ABXYボタンの色） -->
+      <div class="wallpaper-select-row">
+      <span id="wallpaper-swatch" class="wallpaper-swatch" aria-hidden="true"><span class="wallpaper-swatch-button"></span></span>
+      <!-- 元の選択欄。iPhoneのプルダウンには色を出せないので画面には出さず、
+           下の「色付きの一覧」（js/app.js が中身を作る）で選んだ値をここに入れる -->
+      <select id="wallpaper-select" class="wallpaper-native-select" tabindex="-1" aria-hidden="true">
         <option value="classic">クラシックグレー</option>
         <option value="white">ホワイト</option>
         <option value="red">レッド</option>
@@ -108,13 +113,26 @@
         <option value="purple">パープル</option>
         <option value="yellow">イエロー</option>
         <option value="teal">ティール</option>
+        <option value="color">カスタムカラー</option>
         <option value="custom">オリジナル画像</option>
       </select>
+      <button id="wallpaper-picker-button" class="wallpaper-picker-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="wallpaper-picker-list">
+        <span id="wallpaper-picker-label"></span>
+        <svg class="wallpaper-picker-caret" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      </div>
+      <!-- 色付きの一覧（左の丸がそのカラーの見本） -->
+      <ul id="wallpaper-picker-list" class="wallpaper-picker-list" role="listbox" aria-label="本体カラー・デザイン" hidden></ul>
+      <!-- カスタムカラー：本体とABXYボタンの色を自由に選ぶ（このブラウザー内に保存される） -->
+      <div id="custom-color-row" class="custom-color-row" hidden>
+        <label class="custom-color-field">本体の色<input id="custom-shell-color" type="color" value="#3f8fd2"></label>
+        <label class="custom-color-field">ボタンの色<input id="custom-button-color" type="color" value="#f2c41a"></label>
+      </div>
       <div id="custom-wallpaper-row" class="custom-wallpaper-row" hidden>
         <input id="wallpaper-file" type="file" accept="image/*" aria-label="プレイヤー画像を選択">
         <button id="clear-wallpaper" type="button">画像を解除</button>
       </div>
-      <p class="setting-hint">レトロな携帯ゲーム機風の本体カラーを選べます。オリジナル画像は本体の外装に適用され、このブラウザー内に保存されます。</p>
+      <p class="setting-hint">レトロな携帯ゲーム機風の本体カラーを選べます。カスタムカラーでは、本体とボタンの色を自由に選べます。オリジナル画像は本体の外装に適用され、このブラウザー内に保存されます。</p>
     </div>
 
     <div class="settings-section">
@@ -154,6 +172,10 @@
 
   <main class="player-layout">
     <section class="controls dpad state-neutral" aria-label="方向キー">
+      <!-- 十字キーがはまっている本体の穴（見た目だけ。押しても動かない） -->
+      <span class="dpad-hole" aria-hidden="true"></span>
+      <!-- 十字キー本体（見た目だけ）。側面を奥へ6枚重ね、手前に表面を置いて、立体として傾ける -->
+      <span class="dpad-key" aria-hidden="true"><span class="dpad-wall" style="--i:6"></span><span class="dpad-wall" style="--i:5"></span><span class="dpad-wall" style="--i:4"></span><span class="dpad-wall" style="--i:3"></span><span class="dpad-wall" style="--i:2"></span><span class="dpad-wall" style="--i:1"></span><span class="dpad-face"></span></span>
       <button class="control up" data-key="ArrowUp" aria-label="上"></button>
       <button class="control left" data-key="ArrowLeft" aria-label="左"></button>
       <button class="control right" data-key="ArrowRight" aria-label="右"></button>
@@ -178,8 +200,9 @@
       <button class="control button-b" data-key="b" aria-label="B">B</button>
     </section>
     <div class="system-buttons" aria-label="ゲーム操作">
-      <button id="green-flag" class="system-button start-button" type="button">START</button>
-      <button id="stop-button" class="system-button stop-button" type="button">STOP</button>
+      <!-- 左の旗・停止マークは、Scratchの緑の旗・赤い停止ボタンと同じ働きだと分かるようにするための目印 -->
+      <button id="green-flag" class="system-button start-button" type="button"><svg class="system-button-icon flag-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="2.2" height="19" rx="1.1" fill="#2f6f2a"/><path d="M6.2 4.2c3-1.6 5.2 1.1 8.2 0s4-1.1 5.6-.2v8.6c-1.6-.9-2.6-.9-5.6.2s-5.2-1.6-8.2 0z" fill="#4cbf56" stroke="#2e8b38" stroke-width="1.2" stroke-linejoin="round"/></svg><span>START</span></button>
+      <button id="stop-button" class="system-button stop-button" type="button"><svg class="system-button-icon stop-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="8,2.5 16,2.5 21.5,8 21.5,16 16,21.5 8,21.5 2.5,16 2.5,8" fill="#ec5959" stroke="#b84848" stroke-width="1.2" stroke-linejoin="round"/></svg><span>STOP</span></button>
     </div>
   </main>
 </body>

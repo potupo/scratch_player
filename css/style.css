@@ -55,6 +55,10 @@
      vmin（画面の短い辺の1%）なので、同じ端末なら縦横で同じ大きさになります。 */
   /* すべてのボタン（十字キー・ABXY・START/STOP）の大きさの倍率。1 で元の大きさ、0.8 で80% */
   --button-scale: 0.8;
+  /* START/STOPだけの大きさの倍率（--button-scale にさらに掛ける）。1 で他のボタンと同じ比率、1.2 で2割大きい */
+  --system-button-scale: 1.2;
+  /* START/STOPの左の旗・停止マークの大きさ（文字の大きさの何倍か） */
+  --system-button-icon-size: 1.6em;
   --controls-size: calc(min(32vmin, 160px) * var(--button-scale));
   /* 画面の向きごとに変えたいときは、下の2つを個別の数値にしてください */
   --controls-size-landscape: var(--controls-size);
@@ -415,6 +419,145 @@ button:disabled { opacity: .55; cursor: wait; }
   text-align: center;
 }
 .settings-section .keymap-row select { flex: 1; min-width: 0; width: auto; }
+/* 本体カラーの選択欄：左に色の見本（丸）を置く */
+.wallpaper-select-row { display: flex; align-items: center; gap: 10px; }
+.settings-section .wallpaper-select-row select { flex: 1; min-width: 0; width: auto; }
+/* 色の見本：小さな携帯ゲーム機の形（本体・画面・十字キー・ボタン2つ）。グラデーションや影は付けず、単色で描く。
+   本体の色（--swatch-shell）・画面の枠の色（--swatch-screen）・ABXYボタンの色（--swatch-button）は
+   js/app.js が、今の本体カラーから読み取って入れる（グラデーションのカラーは代表の1色にする）。
+   大きさは --wallpaper-swatch-size（高さ。幅はその 0.74 倍）、角の丸みは --wallpaper-swatch-radius（四隅とも同じ） */
+.wallpaper-swatch {
+  --wallpaper-swatch-size: 34px;
+  --wallpaper-swatch-radius: 3px;
+  position: relative;
+  flex: none;
+  width: calc(var(--wallpaper-swatch-size) * 0.74);
+  height: var(--wallpaper-swatch-size);
+  border-radius: var(--wallpaper-swatch-radius);
+  background: var(--swatch-shell, #aaa69e);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 0 0 1px #00000059;
+}
+/* 画面 */
+.wallpaper-swatch::before {
+  content: "";
+  position: absolute;
+  top: 11%;
+  left: 13%;
+  right: 13%;
+  height: 38%;
+  border-radius: 1.5px;
+  background: var(--swatch-screen, #343a35);
+}
+/* 十字キー */
+.wallpaper-swatch::after {
+  content: "";
+  position: absolute;
+  left: 15%;
+  bottom: 17%;
+  width: 26%;
+  aspect-ratio: 1;
+  background:
+    linear-gradient(#23272c, #23272c) center / 100% 34% no-repeat,
+    linear-gradient(#23272c, #23272c) center / 34% 100% no-repeat;
+}
+/* ボタン（右下に斜めに並んだ2つの丸） */
+.wallpaper-swatch-button {
+  position: absolute;
+  right: 13%;
+  bottom: 24%;
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--swatch-button, #252a30);
+}
+.wallpaper-swatch-button::after {
+  content: "";
+  position: absolute;
+  left: -125%;
+  top: 70%;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: inherit;
+}
+/* 元の選択欄は画面に出さない（値の保存だけに使う） */
+.settings-section .wallpaper-native-select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+/* 色付きプルダウンの開くボタン（見た目は他の選択欄とそろえる） */
+.settings-section .wallpaper-picker-button {
+  flex: 1;
+  min-width: 0;
+  height: 39px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid #414959;
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #10141c;
+  color: white;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+.wallpaper-picker-caret { width: 12px; height: 8px; flex: none; transition: transform .15s; }
+.wallpaper-picker-button[aria-expanded="true"] .wallpaper-picker-caret { transform: rotate(180deg); }
+/* 開いた一覧：2列に「色の見本＋名前」を並べる */
+.wallpaper-picker-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border: 1px solid #414959;
+  border-radius: 10px;
+  background: #10141c;
+}
+.wallpaper-picker-list[hidden] { display: none; }
+.wallpaper-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: #e3e7ef;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wallpaper-picker-option:hover { background: #ffffff10; }
+/* 今選んでいるカラー */
+.wallpaper-picker-option[aria-selected="true"] { background: #ffffff1c; box-shadow: inset 0 0 0 1.5px #8fb4ff; }
+/* 一覧の中の色の見本は少し小さく */
+.wallpaper-picker-option .wallpaper-swatch { --wallpaper-swatch-size: 28px; }
+/* オリジナル画像（まだ画像がない時）の見本：斜めのしま模様 */
+.wallpaper-swatch.is-empty-image {
+  --swatch-shell: repeating-linear-gradient(45deg, #5a6170 0 4px, #3a404c 4px 8px);
+}
+.wallpaper-swatch.is-empty-image::before { background: #10141c99; }
+
+/* カスタムカラーの色選び（本体の色・ボタンの色を横に並べる） */
+.custom-color-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.custom-color-row[hidden] { display: none; }
+.custom-color-field { display: flex; align-items: center; gap: 8px; margin: 0; }
+.custom-color-field input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
 .custom-wallpaper-row { display: flex; gap: 7px; }
 .custom-wallpaper-row input { flex: 1; }
 .custom-wallpaper-row button { flex: none; }
@@ -668,6 +811,179 @@ button:disabled { opacity: .55; cursor: wait; }
   transform: none;
 }
 
+/* 十字キーを押した時の動き：素材の切り替えに加えて、押した方向へ立体的に傾け、少し沈ませる。
+   強さは下の4つで調整（0deg / 0px / 1 / 1 にすると、素材の切り替えだけになる）
+   --dpad-press-tilt：傾ける角度
+   --dpad-press-shift：押した方向へずらす距離
+   --dpad-press-scale：押した時の大きさ（小さいほど沈んで見える）
+   --dpad-press-brightness：押した時の明るさ（小さいほど暗くなる） */
+.dpad {
+  --dpad-press-tilt: 12deg;
+  --dpad-press-shift: 0.5px;
+  --dpad-press-scale: 0.96;
+  --dpad-press-brightness: 0.9;
+  /* 十字キーの厚み（側面）。表の十字の下に、暗くした同じ形の十字を --dpad-thickness だけ下にずらして重ね、
+     下側に見える部分を側面に見せる。
+     --dpad-thickness：厚み（大きいほど分厚く見える。0px で厚みなし）
+     --dpad-side-brightness：側面の暗さ（小さいほど暗い）
+     --dpad-press-sink：押した時に表の十字が側面に沈む距離（厚みより小さくする） */
+  --dpad-thickness: 5px;
+  --dpad-side-brightness: 0.4;
+  --dpad-press-sink: 4px;
+  /* 押した時、押した方向と反対側（持ち上がる側）の側面がどれだけ多く見えるか。0px で変わらない */
+  --dpad-press-lift: 0px;
+  /* 押している方向（-1・0・1）。下の state-○○ で切り替わる */
+  --dpad-dir-x: 0;
+  --dpad-dir-y: 0;
+  --dpad-is-pressed: 0;
+}
+.dpad::before {
+  transform:
+    perspective(320px)
+    translate(
+      calc(var(--dpad-dir-x) * var(--dpad-press-shift)),
+      calc(var(--dpad-dir-y) * var(--dpad-press-shift) + var(--dpad-is-pressed) * var(--dpad-press-sink)))
+    rotateX(calc(var(--dpad-dir-y) * -1 * var(--dpad-press-tilt)))
+    rotateY(calc(var(--dpad-dir-x) * var(--dpad-press-tilt)))
+    scale(calc(1 - var(--dpad-is-pressed) * (1 - var(--dpad-press-scale))));
+  filter: brightness(calc(1 - var(--dpad-is-pressed) * (1 - var(--dpad-press-brightness))));
+  transition: transform 90ms ease-out, filter 90ms ease-out;
+}
+.dpad:not(.state-neutral) { --dpad-is-pressed: 1; }
+/* 十字キーの側面（表の十字の下に置く、暗い同じ形の十字）。
+   1枚だけずらすと板が2枚重なったように見えるので、同じ十字を少しずつずらして5枚重ね、
+   表面から下まで途切れない「壁」にする。
+   押した時は表面と同じ向きに傾き、持ち上がる側（押した方向の反対側）の壁が多く見える */
+.dpad::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -8%;
+  pointer-events: none;
+  /* 壁の向きと長さ：ふだんは真下に --dpad-thickness。押すと反対側へ --dpad-press-lift だけ伸びる */
+  --dpad-wall-x: calc(var(--dpad-dir-x) * -1 * var(--dpad-press-lift));
+  --dpad-wall-y: calc(var(--dpad-thickness) - var(--dpad-dir-y) * var(--dpad-press-lift));
+  background-image:
+    url("../assets/dpad/state-neutral.svg"), url("../assets/dpad/state-neutral.svg"),
+    url("../assets/dpad/state-neutral.svg"), url("../assets/dpad/state-neutral.svg"),
+    url("../assets/dpad/state-neutral.svg");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position:
+    calc(50% + var(--dpad-wall-x) * 0.2) calc(50% + var(--dpad-wall-y) * 0.2),
+    calc(50% + var(--dpad-wall-x) * 0.4) calc(50% + var(--dpad-wall-y) * 0.4),
+    calc(50% + var(--dpad-wall-x) * 0.6) calc(50% + var(--dpad-wall-y) * 0.6),
+    calc(50% + var(--dpad-wall-x) * 0.8) calc(50% + var(--dpad-wall-y) * 0.8),
+    calc(50% + var(--dpad-wall-x)) calc(50% + var(--dpad-wall-y));
+  /* 表面と同じ向きに傾ける（ずらし・沈み込みは表面だけ） */
+  transform:
+    perspective(320px)
+    rotateX(calc(var(--dpad-dir-y) * -1 * var(--dpad-press-tilt)))
+    rotateY(calc(var(--dpad-dir-x) * var(--dpad-press-tilt)));
+  transition: transform 90ms ease-out;
+  filter: brightness(var(--dpad-side-brightness));
+}
+.dpad:not(.state-neutral)::after { transition-duration: 35ms; }
+/* 十字キーがはまっている本体の穴（assets/dpad/hole.svg）。十字キーと側面より奥に置き、押しても動かない。
+   穴の濃さは --dpad-hole-opacity（1 で素材のまま、0 で穴なし） */
+.dpad { --dpad-hole-opacity: 1; }
+.dpad-hole {
+  position: absolute;
+  z-index: -1;
+  inset: -8%;
+  pointer-events: none;
+  background: url("../assets/dpad/hole.svg") center / 100% 100% no-repeat;
+  opacity: var(--dpad-hole-opacity);
+}
+
+/* =========================================================
+   十字キーの立体（本当の遠近法で描く）
+   ・.dpad-key の中に、側面（.dpad-wall）を奥へ6枚、手前に表面（.dpad-face）を重ねて置き、
+     遠近法（perspective）で見る。押すとキー全体が奥へ沈み、押した方向へ傾く。
+   ・見る位置（カメラ）は十字キーの少し下にあるので、手前の下側の側面が見える。
+   ・光は左上から。表面には左上からのふんわりした光を入れ、傾けた向きで明るさが変わる
+     （上・左を押すと面が光の方を向いて少し明るく、下・右を押すと少し暗くなる）。
+   ・上に書いた .dpad::before / ::after（平面の素材を切り替える方法）は、下で表示しないようにしている。
+     元に戻すときは、このまとまりを消して、index.html の .dpad-key も消す。
+   調整する値：
+     --dpad-depth：十字キーの厚み（奥行き）
+     --dpad-perspective：遠近の強さ（小さいほど強い）
+     --dpad-view-y：見る位置の高さ（十字キーの上端が 0%、下端が 100%。大きいほど下から見て、下の側面が多く見える）
+     --dpad-sink-depth：押した時に奥へ沈む深さ
+     --dpad-tilt：押した時に傾く角度
+     --dpad-tilt-down：下（手前）を押した時だけ傾きを何倍にするか。
+       下から見ているので、同じ角度だと下の押し込みが上より弱く見える。その分を足す
+     --dpad-down-light：下（手前）を押した時に、さらに暗くする量（0 で上と同じ）
+     --dpad-wall-top / --dpad-wall-bottom：側面の色（表面に近い側 / 奥の側）
+     --dpad-light：表面の左上の光の強さ（0 で光なし）
+     --dpad-tilt-light：傾けた時の明るさの変化（0 で変わらない）
+   ========================================================= */
+.dpad {
+  --dpad-depth: 12px;
+  --dpad-perspective: 340px;
+  --dpad-view-y: 165%;
+  --dpad-sink-depth: 0.5px;
+  --dpad-tilt: 6deg;
+  --dpad-tilt-down: 2.6;
+  --dpad-down-light: 0.08;
+  --dpad-wall-top: #3b4048;
+  --dpad-wall-bottom: #25282d;
+  --dpad-light: 0.2;
+  --dpad-tilt-light: 0.07;
+  perspective: var(--dpad-perspective);
+  perspective-origin: 50% var(--dpad-view-y);
+}
+/* 平面の素材を切り替える前の方法は使わない */
+.dpad::before,
+.dpad::after { content: none; }
+.dpad-key {
+  position: absolute;
+  z-index: 1;
+  inset: -8%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  /* 実機の十字キーと同じく、中央の真下（厚みの底）を支点にシーソーのように傾く。
+     押した腕が沈み、反対側の腕が少し持ち上がる。中央はほとんど沈まない */
+  transform-origin: 50% 50% calc(var(--dpad-depth) * -1);
+  transform:
+    translateZ(calc(var(--dpad-is-pressed) * var(--dpad-sink-depth) * -1))
+    rotateX(calc(var(--dpad-dir-y) * -1 * var(--dpad-tilt) * (1 + max(var(--dpad-dir-y), 0) * (var(--dpad-tilt-down) - 1))))
+    rotateY(calc(var(--dpad-dir-x) * var(--dpad-tilt)));
+  transition: transform 90ms ease-out;
+}
+.dpad:not(.state-neutral) .dpad-key { transition-duration: 35ms; }
+/* 表面・側面は、十字の形（assets/dpad/mask.svg）で切り抜く */
+.dpad-face,
+.dpad-wall {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: url("../assets/dpad/mask.svg") center / 100% 100% no-repeat;
+  mask: url("../assets/dpad/mask.svg") center / 100% 100% no-repeat;
+}
+/* 側面：奥へ向かって少しずつ暗くなる6枚。--i が大きいほど奥 */
+.dpad-wall {
+  transform: translateZ(calc(var(--dpad-depth) * var(--i) / -6));
+  background: color-mix(in srgb, var(--dpad-wall-top), var(--dpad-wall-bottom) calc(var(--i) / 6 * 100%));
+}
+/* 表面：元の十字キー素材（押していない状態）＋左上からのふんわりした光 */
+.dpad-face {
+  background:
+    radial-gradient(ellipse 70% 60% at 28% 24%, rgb(255 255 255 / var(--dpad-light)), transparent 70%),
+    linear-gradient(145deg, transparent 45%, rgb(0 0 0 / 0.16)),
+    url("../assets/dpad/state-neutral.svg") center / 100% 100% no-repeat;
+  filter: brightness(calc(1 + (var(--dpad-dir-x) + var(--dpad-dir-y)) * -1 * var(--dpad-tilt-light) - max(var(--dpad-dir-y), 0) * var(--dpad-down-light)));
+  transition: filter 90ms ease-out;
+}
+.dpad:not(.state-neutral)::before { transition-duration: 35ms; }
+.dpad.state-up { --dpad-dir-y: -1; }
+.dpad.state-down { --dpad-dir-y: 1; }
+.dpad.state-left { --dpad-dir-x: -1; }
+.dpad.state-right { --dpad-dir-x: 1; }
+.dpad.state-up-left { --dpad-dir-x: -0.7; --dpad-dir-y: -0.7; }
+.dpad.state-up-right { --dpad-dir-x: 0.7; --dpad-dir-y: -0.7; }
+.dpad.state-down-left { --dpad-dir-x: -0.7; --dpad-dir-y: 0.7; }
+.dpad.state-down-right { --dpad-dir-x: 0.7; --dpad-dir-y: 0.7; }
+
 /* 押し込んだ側は側面を薄く、反対側は側面を広く見せる。ハイライトも反対側から当てる */
 .dpad.tilt-up, .dpad.tilt-down, .dpad.tilt-left, .dpad.tilt-right { --dpad-base-y: 0px; }
 .dpad.tilt-up { --dpad-face-y: -8px; --dpad-rotate-x: -7deg; --dpad-light-x: 50%; --dpad-light-y: 100%; --dpad-side-angle: 180deg; }
@@ -746,6 +1062,20 @@ button:disabled { opacity: .55; cursor: wait; }
 }
 /* .start-button { color: #b9e5b7; }
 .stop-button { color: #f1b2b2; } */
+/* START/STOPの左の旗・停止マーク（大きさは :root の --system-button-icon-size） */
+.system-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+}
+.system-button-icon {
+  flex: none;
+  width: var(--system-button-icon-size);
+  height: var(--system-button-icon-size);
+  /* 明るい本体色でも見えるよう、マークに薄い影を付ける */
+  filter: drop-shadow(0 1px 0 #0006);
+}
 
 /* =========================================================
    BUTTON FEEL：ボタンの立体感と押し込み表現（見た目のみ。入力判定には影響しません）
@@ -766,6 +1096,23 @@ button:disabled { opacity: .55; cursor: wait; }
   --button-drop-shadow: 0 2px 4px #00000073;
   /* 押している間の落ち影（押した側へ沈んで影が短くなる） */
   --button-drop-shadow-pressed: 0 1px 2px #00000073;
+  /* ---- 押した感じの強さ（ABXY・START/STOP） ----
+     --button-press-depth：押した時に沈む距離
+     --button-press-scale：押した時の大きさ（1 で変わらない。小さいほど縮む）
+     --button-press-brightness：押した時の明るさ（1 で変わらない。小さいほど暗くなる）
+     --button-press-inset：押した時に内側にできる影（へこんで見える）。
+       実物のボタンは本体より下まで沈まないので、ふだんは影なし（0 0 0 transparent）にしている。
+       へこんだ感じに戻すなら inset 0 2px 4px #0006
+     --button-press-in / --button-press-out：押す時・離す時の速さ */
+  --button-press-depth: 1.5px;
+  --button-press-scale: 0.97;
+  --button-press-brightness: 0.9;
+  --button-press-inset: 0 0 0 transparent;
+  --button-press-in: 40ms;
+  --button-press-out: 120ms;
+  /* START/STOPの文字の太さ。--system-button-text-stroke は文字のふちどり（太く見せる。0px でなし） */
+  --system-button-font-weight: 900;
+  --system-button-text-stroke: 0.6px;
   /* ボタンの色（本体カラーごとに変えられる）。ふだんはどれも十字キーと同じ黒。
      --abxy-face / --abxy-text：ABXYの表面と文字の色
      --system-button-face / --system-button-text：START/STOPの表面と文字の色
@@ -795,16 +1142,29 @@ button:disabled { opacity: .55; cursor: wait; }
 /* 押している間も色は変えない */
 .action-buttons .control.pressed { background: var(--abxy-face); }
 .system-button:active { background: var(--system-button-face); }
-/* 押している間：十字キーと同じく、少しだけ沈んで影が短くなる（色や大きさは変えない） */
+/* 押している間：沈んで少し縮み、暗くなって内側に影ができる（強さは :root の --button-press-*） */
+.action-buttons .control,
+.system-button {
+  transition: transform var(--button-press-out) ease-out, filter var(--button-press-out) ease-out, box-shadow var(--button-press-out) ease-out;
+}
 .action-buttons .control.pressed,
-.system-button:active {
-  transform: translateY(1px);
-  filter: none;
+.system-button:active,
+.system-button.pressed {
+  transform: translateY(var(--button-press-depth)) scale(var(--button-press-scale));
+  filter: brightness(var(--button-press-brightness));
+  transition-duration: var(--button-press-in);
   box-shadow:
     0 0 0 1px var(--button-outline),
     var(--button-drop-shadow-pressed),
+    var(--button-press-inset),
     inset 1px 1px 0 var(--button-edge-light),
     inset -1px -1px 0 var(--button-edge-dark);
+}
+.system-button.pressed { background: var(--system-button-face); }
+/* START/STOPの文字を太く（太さ・ふちどりは :root の --system-button-font-weight / --system-button-text-stroke） */
+.system-button {
+  font-weight: var(--system-button-font-weight);
+  -webkit-text-stroke: var(--system-button-text-stroke) currentColor;
 }
 
 /* iPhoneで長押ししたときに、ボタンの文字が選択されたり
@@ -1003,6 +1363,34 @@ body[data-wallpaper="teal"] .player-layout {
   --preset-skin-image: linear-gradient(145deg, #48bcc8, #1d8f9e 56%, #12636e);
 }
 
+/* カスタムカラー：設定画面で選んだ「本体の色」「ボタンの色」から、明るい色・暗い色を自動で作る。
+   選んだ色は js/app.js が --custom-shell-color / --custom-button-color / --custom-button-text に入れる。
+   明るさの付け方（white 22% など）を変えると、立体感の強さが変わる */
+body[data-wallpaper="color"] .player-layout {
+  --custom-shell: var(--custom-shell-color, #3f8fd2);
+  --custom-button: var(--custom-button-color, #f2c41a);
+  --shell-top: color-mix(in srgb, var(--custom-shell), white 22%);
+  --shell-mid: var(--custom-shell);
+  --shell-bottom: color-mix(in srgb, var(--custom-shell), black 38%);
+  --screen-frame: color-mix(in srgb, var(--custom-shell), #15171c 80%);
+  --screen-edge: color-mix(in srgb, var(--custom-shell), white 45%);
+  --key-gradient: linear-gradient(145deg, #3e4149, #171a21);
+  --key-shadow: color-mix(in srgb, var(--custom-shell), black 55%);
+  --dpad-light: #4a4d56;
+  --dpad-dark: #20232a;
+  --dpad-stroke: #17191f;
+  --key-active: color-mix(in srgb, var(--custom-shell), white 25%);
+  --preset-skin-image: linear-gradient(145deg,
+    color-mix(in srgb, var(--custom-shell), white 18%),
+    var(--custom-shell) 56%,
+    color-mix(in srgb, var(--custom-shell), black 32%));
+  --abxy-face: linear-gradient(150deg,
+    color-mix(in srgb, var(--custom-button), white 10%),
+    color-mix(in srgb, var(--custom-button), black 35%));
+  --abxy-text: var(--custom-button-text, #ffffff);
+}
+body[data-wallpaper="color"] .action-buttons .control { color: var(--abxy-text); }
+
 /* =========================================================
    LANDSCAPE: WIDE HANDHELD STYLE
    横画面の左右コントローラーと中央画面の配置
@@ -1061,10 +1449,10 @@ body[data-wallpaper="teal"] .player-layout {
   }
   /* START/STOPの大きさは縦画面と同じ（縦画面の .system-button と同じ値） */
   .system-button {
-    min-width: calc(82px * var(--button-scale));
-    min-height: calc(31px * var(--button-scale));
-    padding: calc(6px * var(--button-scale)) calc(13px * var(--button-scale));
-    font-size: calc(10px * var(--button-scale));
+    min-width: calc(82px * var(--button-scale) * var(--system-button-scale));
+    min-height: calc(31px * var(--button-scale) * var(--system-button-scale));
+    padding: calc(6px * var(--button-scale) * var(--system-button-scale)) calc(13px * var(--button-scale) * var(--system-button-scale));
+    font-size: calc(10px * var(--button-scale) * var(--system-button-scale));
   }
   /* 横画面のスピーカー：十字キー列の下（左余白＋左カラム幅の半分 − 穴の幅の半分） */
   .player-layout { --speaker-left: calc(clamp(14px, 2.6vw, 38px) + 9.5vw - 30px); --speaker-bottom: 16px; }
@@ -1217,10 +1605,10 @@ body[data-wallpaper="teal"] .player-layout {
   }
   /* 大きさは :root の --button-scale に合わせて縮む（横画面と同じ値） */
   .system-button {
-    min-width: calc(82px * var(--button-scale));
-    min-height: calc(31px * var(--button-scale));
-    padding: calc(6px * var(--button-scale)) calc(13px * var(--button-scale));
-    font-size: calc(10px * var(--button-scale));
+    min-width: calc(82px * var(--button-scale) * var(--system-button-scale));
+    min-height: calc(31px * var(--button-scale) * var(--system-button-scale));
+    padding: calc(6px * var(--button-scale) * var(--system-button-scale)) calc(13px * var(--button-scale) * var(--system-button-scale));
+    font-size: calc(10px * var(--button-scale) * var(--system-button-scale));
   }
   /* ABXYの文字色は本体カラーごとの --abxy-text（クラシックグレーは赤紫のボタンに合う薄いピンク） */
   body[data-wallpaper="classic"] .action-buttons .control { color: var(--abxy-text); }

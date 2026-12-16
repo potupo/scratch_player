@@ -12,6 +12,13 @@ python -m http.server 8000
 
 ブラウザーで `http://localhost:8000` を開きます。
 
+## 最初に開くゲームの変更
+
+`default-project.txt` に、Scratchの作品IDか共有URLを1つ書きます（`#` で始まる行は読み飛ばします）。
+
+- URLに `?project=作品ID` が付いている場合は、そちらを優先します。
+- ファイルを読めない場合や内容が正しくない場合は、`js/app.js` の `FALLBACK_PROJECT_ID` の作品を開きます。
+
 ## 操作
 
 - 画面上の十字キー・ABXYボタン：Scratchへのキー入力
